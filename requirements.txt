@@ -1,0 +1,2 @@
+# 运行依赖：无。仅使用 Python 3.11+ 标准库（含 Tkinter）。
+# 打包依赖见 requirements-build.txt，仅构建 EXE 时需要。
