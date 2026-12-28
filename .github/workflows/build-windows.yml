@@ -1,0 +1,50 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Self-test and unit tests
+        run: |
+          python main.py --self-test
+          python -m unittest discover -s tests -v
+      - name: Build EXE with PyInstaller
+        run: |
+          python tools/make_icon.py
+          python -m pip install -r requirements-build.txt
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole --name CloudflareRouteLab --icon assets\app.ico --add-data "assets\app.ico;assets" main.py
+      - name: Verify EXE exists and self-test inside it
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist\CloudflareRouteLab.exe)) { throw "EXE not built" }
+          $p = Start-Process dist\CloudflareRouteLab.exe -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "EXE self-test failed: $($p.ExitCode)" }
+          Get-Item dist\CloudflareRouteLab.exe | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CloudflareRouteLab-Windows
+          path: dist/CloudflareRouteLab.exe
+      - name: Publish to Release v1.0.0
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "Cloudflare 线路实验室 v1.0.0：双击运行，无需安装 Python。请在直连网络（关闭代理/VPN）下试用。"
+          gh release view v1.0.0 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create v1.0.0 dist\CloudflareRouteLab.exe --title "Cloudflare 线路实验室 v1.0.0" --notes $notes
+          } else {
+            gh release upload v1.0.0 dist\CloudflareRouteLab.exe --clobber
+          }
